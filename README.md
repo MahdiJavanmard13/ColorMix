@@ -28,7 +28,7 @@ The Dart app source is in `lib/`. Generate the native platform folders if needed
 
 > iOS builds require macOS and Xcode. Android builds require the Android SDK.
 
-## Roadmap
+## Continuous integration\nGitHub Actions checks formatting and analysis, runs the widget tests, and builds an Android release APK plus an unsigned iOS device app bundle. Build outputs are published as workflow artifacts; iOS App Store distribution still requires Apple signing and provisioning.\n\n## Roadmap
 - [x] Initial color mixing studio
 - [x] HEX and RGB display
 - [x] Local saved colors
