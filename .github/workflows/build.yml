@@ -10,10 +10,16 @@ on:
 permissions:
   contents: read
 
+# Keep the latest commit for a branch; avoid spending runner time on stale queued builds.
+concurrency:
+  group: colormix-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   android:
-    name: Android analyze, test and APK
+    name: Android analyze, test and release APK
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -30,17 +36,20 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate native platform folders
-        run: flutter create . --platforms=android,ios
+      - name: Generate Android project
+        run: flutter create . --platforms=android
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test
 
       - name: Analyze
         run: flutter analyze
 
       - name: Test
-        run: flutter test
+        run: flutter test --reporter expanded
 
       - name: Build release APK
         run: flutter build apk --release
@@ -51,10 +60,12 @@ jobs:
           name: colormix-android-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+          retention-days: 14
 
   ios:
-    name: iOS analyze, test and simulator build
+    name: iOS analyze, test and simulator app
     runs-on: macos-latest
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -65,24 +76,28 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate native platform folders
-        run: flutter create . --platforms=android,ios
+      - name: Generate iOS project
+        run: flutter create . --platforms=ios
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Check formatting
+        run: dart format --output=none --set-exit-if-changed lib test
 
       - name: Analyze
         run: flutter analyze
 
       - name: Test
-        run: flutter test
+        run: flutter test --reporter expanded
 
-      - name: Build iOS without code signing
-        run: flutter build ios --release --no-codesign
+      - name: Build iOS simulator app
+        run: flutter build ios --simulator --release
 
-      - name: Upload iOS app bundle
+      - name: Upload iOS simulator app
         uses: actions/upload-artifact@v4
         with:
-          name: colormix-ios-app
-          path: build/ios/iphoneos/Runner.app
+          name: colormix-ios-simulator-app
+          path: build/ios/iphonesimulator/Runner.app
           if-no-files-found: error
+          retention-days: 14
