@@ -247,7 +247,7 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
       final diff = (h - meanHue).abs();
       return math.min(diff, 360 - diff);
     }).toList();
-    final spread = distances.reduce(math.max);
+    final spread = distances.reduce((a, b) => math.max(a, b).toDouble());
     if (spread < 22) return 'Close harmony: your colors sit near one another on the color wheel.';
     if (spread < 65) return 'Analogous feel: the colors create a smooth, related palette.';
     if (spread < 145) return 'Balanced contrast: there is noticeable variety without extreme opposition.';
