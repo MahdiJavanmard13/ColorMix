@@ -239,18 +239,45 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
   }
 
   String _harmonyName() {
-    final mixed = _mixedColor;
-    if (mixed == null || _colors.length < 2) return 'Add colors to analyze your mix.';
-    final hues = _colors.map((c) => HSVColor.fromColor(c).hue).toList();
-    final meanHue = HSVColor.fromColor(mixed).hue;
-    final distances = hues.map((h) {
-      final diff = (h - meanHue).abs();
-      return math.min(diff, 360 - diff);
-    }).toList();
-    final spread = distances.reduce((a, b) => math.max(a, b).toDouble());
-    if (spread < 22) return 'Close harmony: your colors sit near one another on the color wheel.';
-    if (spread < 65) return 'Analogous feel: the colors create a smooth, related palette.';
-    if (spread < 145) return 'Balanced contrast: there is noticeable variety without extreme opposition.';
+    if (_colors.length < 2) return 'Add colors to analyze your mix.';
+
+    // Ignore near-neutral colors: their hue is not perceptually meaningful.
+    final chromatic = _colors
+        .map(HSVColor.fromColor)
+        .where((color) => color.saturation >= 0.08)
+        .toList();
+    if (chromatic.length < 2) {
+      return 'Mostly neutral: your mix contains little noticeable hue contrast.';
+    }
+
+    // A circular mean handles hues around the 0°/360° boundary correctly.
+    final x = chromatic.fold<double>(
+      0,
+      (sum, color) => sum + math.cos(color.hue * math.pi / 180) * color.saturation,
+    );
+    final y = chromatic.fold<double>(
+      0,
+      (sum, color) => sum + math.sin(color.hue * math.pi / 180) * color.saturation,
+    );
+    if (math.sqrt(x * x + y * y) < 0.05) {
+      return 'High contrast: your mix combines strongly different hues for an energetic result.';
+    }
+
+    final meanHue = (math.atan2(y, x) * 180 / math.pi + 360) % 360;
+    final spread = chromatic.map((color) {
+      final difference = (color.hue - meanHue).abs();
+      return math.min(difference, 360 - difference);
+    }).reduce(math.max);
+
+    if (spread < 22) {
+      return 'Close harmony: your colors sit near one another on the color wheel.';
+    }
+    if (spread < 65) {
+      return 'Analogous feel: the colors create a smooth, related palette.';
+    }
+    if (spread < 145) {
+      return 'Balanced contrast: there is noticeable variety without extreme opposition.';
+    }
     return 'High contrast: your mix combines strongly different hues for an energetic result.';
   }
 
@@ -329,7 +356,7 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
             onPressed: () => showAboutDialog(
               context: context,
               applicationName: 'ColorMix',
-              applicationVersion: '0.2.0',
+              applicationVersion: '0.3.0',
               applicationLegalese: 'Just Mix It.',
               children: const [Text('An offline-first color studio for Android and iOS.')],
             ),
