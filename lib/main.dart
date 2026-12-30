@@ -81,10 +81,7 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
 
   Future<void> _persistSavedMixes() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(
-      'saved_mixes',
-      _savedMixes.map(_toHex).toList(growable: false),
-    );
+    await prefs.setStringList('saved_mixes', _savedMixes.map(_toHex).toList());
   }
 
   Color? _tryParseHex(String value) {
@@ -102,8 +99,8 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
   String _toRgb(Color color) =>
       'RGB(${(color.r * 255).round()}, ${(color.g * 255).round()}, ${(color.b * 255).round()})';
 
-  void _addColor() {
-    final color = _tryParseHex(_hexController.text);
+  void _addColor([Color? picked]) {
+    final color = picked ?? _tryParseHex(_hexController.text);
     if (color == null) {
       setState(() => _error = 'Enter a valid HEX value, such as #6750A4.');
       return;
@@ -120,13 +117,100 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
     });
   }
 
+  Future<void> _pickColor() async {
+    var selected = const Color(0xFF6750A4);
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final hsv = HSVColor.fromColor(selected);
+          return AlertDialog(
+            title: const Text('Choose a color'),
+            content: SizedBox(
+              width: 340,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    height: 76,
+                    decoration: BoxDecoration(
+                      color: selected,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _pickerSlider(
+                    context,
+                    label: 'Hue',
+                    value: hsv.hue,
+                    max: 360,
+                    onChanged: (value) => setDialogState(() {
+                      selected = hsv.withHue(value).toColor();
+                    }),
+                  ),
+                  _pickerSlider(
+                    context,
+                    label: 'Saturation',
+                    value: hsv.saturation,
+                    max: 1,
+                    onChanged: (value) => setDialogState(() {
+                      selected = hsv.withSaturation(value).toColor();
+                    }),
+                  ),
+                  _pickerSlider(
+                    context,
+                    label: 'Brightness',
+                    value: hsv.value,
+                    max: 1,
+                    onChanged: (value) => setDialogState(() {
+                      selected = hsv.withValue(value).toColor();
+                    }),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(_toHex(selected), style: Theme.of(context).textTheme.titleMedium),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  _addColor(selected);
+                },
+                child: const Text('Add color'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _pickerSlider(
+    BuildContext context, {
+    required String label,
+    required double value,
+    required double max,
+    required ValueChanged<double> onChanged,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: Theme.of(context).textTheme.labelLarge),
+        Slider(value: value.clamp(0, max).toDouble(), min: 0, max: max, onChanged: onChanged),
+      ],
+    );
+  }
+
   void _mixColors() {
     if (_colors.isEmpty) {
       _mixedColor = null;
       return;
     }
-    // Average channels in linear light to avoid the overly dark result of
-    // averaging gamma-encoded sRGB channel values directly.
     double toLinear(double value) =>
         value <= 0.04045 ? value / 12.92 : math.pow((value + 0.055) / 1.055, 2.4).toDouble();
     double toSrgb(double value) =>
@@ -141,6 +225,33 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
       green: toSrgb(g).clamp(0.0, 1.0).toDouble(),
       blue: toSrgb(b).clamp(0.0, 1.0).toDouble(),
     );
+  }
+
+  List<Color> _palette(double offset) {
+    final base = HSVColor.fromColor(_mixedColor ?? _colors.first);
+    return List<Color>.generate(
+      5,
+      (index) => base.withHue((base.hue + offset + (index - 2) * 12 + 360) % 360)
+          .withSaturation((base.saturation * (0.72 + (index % 3) * 0.12)).clamp(0.25, 1.0))
+          .withValue((base.value * (0.78 + (index % 4) * 0.07)).clamp(0.35, 1.0))
+          .toColor(),
+    );
+  }
+
+  String _harmonyName() {
+    final mixed = _mixedColor;
+    if (mixed == null || _colors.length < 2) return 'Add colors to analyze your mix.';
+    final hues = _colors.map((c) => HSVColor.fromColor(c).hue).toList();
+    final meanHue = HSVColor.fromColor(mixed).hue;
+    final distances = hues.map((h) {
+      final diff = (h - meanHue).abs();
+      return math.min(diff, 360 - diff);
+    }).toList();
+    final spread = distances.reduce(math.max);
+    if (spread < 22) return 'Close harmony: your colors sit near one another on the color wheel.';
+    if (spread < 65) return 'Analogous feel: the colors create a smooth, related palette.';
+    if (spread < 145) return 'Balanced contrast: there is noticeable variety without extreme opposition.';
+    return 'High contrast: your mix combines strongly different hues for an energetic result.';
   }
 
   void _removeColor(int index) {
@@ -169,13 +280,42 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
   Future<void> _copy(String value) async {
     await Clipboard.setData(ClipboardData(text: value));
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$value copied')),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$value copied')));
   }
 
   Color _onColor(Color color) =>
       color.computeLuminance() > 0.48 ? Colors.black : Colors.white;
+
+  Widget _paletteCard(String title, double offset) {
+    final colors = _palette(offset);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            Row(
+              children: colors.map((color) => Expanded(
+                child: InkWell(
+                  onTap: () => _copy(_toHex(color)),
+                  child: Container(
+                    height: 42,
+                    margin: const EdgeInsets.symmetric(horizontal: 2),
+                    decoration: BoxDecoration(
+                      color: color,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
+                ),
+              )).toList(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -183,14 +323,13 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('ColorMix', style: TextStyle(fontWeight: FontWeight.w800)),
-        centerTitle: false,
         actions: [
           IconButton(
             tooltip: 'About ColorMix',
             onPressed: () => showAboutDialog(
               context: context,
               applicationName: 'ColorMix',
-              applicationVersion: '0.1.0',
+              applicationVersion: '0.2.0',
               applicationLegalese: 'Just Mix It.',
               children: const [Text('An offline-first color studio for Android and iOS.')],
             ),
@@ -241,10 +380,16 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
                     onSubmitted: (_) => _addColor(),
                   ),
                 ),
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  tooltip: 'Open color picker',
+                  onPressed: _colors.length < 5 ? _pickColor : null,
+                  icon: const Icon(Icons.colorize),
+                ),
+                const SizedBox(width: 6),
                 FilledButton(
                   onPressed: _addColor,
-                  style: FilledButton.styleFrom(minimumSize: const Size(52, 56)),
+                  style: FilledButton.styleFrom(minimumSize: const Size(48, 56)),
                   child: const Icon(Icons.add),
                 ),
               ],
@@ -293,13 +438,27 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
                   ),
                 ),
               ),
-            const SizedBox(height: 8),
             FilledButton.icon(
               onPressed: _saveMix,
               icon: const Icon(Icons.bookmark_add_outlined),
               label: const Text('Save color'),
             ),
-            const SizedBox(height: 28),
+            const SizedBox(height: 26),
+            _sectionTitle(context, 'Color intelligence', 'On-device analysis'),
+            const SizedBox(height: 8),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.auto_awesome),
+                title: const Text('Harmony insight'),
+                subtitle: Text(_harmonyName()),
+              ),
+            ),
+            const SizedBox(height: 18),
+            _sectionTitle(context, 'Palette ideas', 'Tap a swatch to copy'),
+            _paletteCard('Analogous palette', 0),
+            _paletteCard('Complementary palette', 180),
+            _paletteCard('Triadic palette', 120),
+            const SizedBox(height: 26),
             _sectionTitle(context, 'Saved colors', '${_savedMixes.length}'),
             const SizedBox(height: 10),
             if (_savedMixes.isEmpty)
