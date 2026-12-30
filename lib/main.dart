@@ -137,9 +137,9 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
     final b = _colors.map((c) => toLinear(c.b)).reduce((a, b) => a + b) / _colors.length;
     _mixedColor = Color.from(
       alpha: 1,
-      red: toSrgb(r).clamp(0.0, 1.0),
-      green: toSrgb(g).clamp(0.0, 1.0),
-      blue: toSrgb(b).clamp(0.0, 1.0),
+      red: toSrgb(r).clamp(0.0, 1.0).toDouble(),
+      green: toSrgb(g).clamp(0.0, 1.0).toDouble(),
+      blue: toSrgb(b).clamp(0.0, 1.0).toDouble(),
     );
   }
 
