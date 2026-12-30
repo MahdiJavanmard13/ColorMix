@@ -267,7 +267,7 @@ class _ColorStudioPageState extends State<ColorStudioPage> {
     final spread = chromatic.map((color) {
       final difference = (color.hue - meanHue).abs();
       return math.min(difference, 360 - difference);
-    }).reduce(math.max);
+    }).reduce((a, b) => math.max(a, b).toDouble());
 
     if (spread < 22) {
       return 'Close harmony: your colors sit near one another on the color wheel.';
